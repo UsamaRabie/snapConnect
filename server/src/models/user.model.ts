@@ -15,6 +15,8 @@ export interface IUser extends Document {
   followersCount: number;
   followingCount: number;
   postsCount: number;
+  /** Bumped when every existing access token must stop working (password change). */
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidatePassword: string): Promise<boolean>;
@@ -87,6 +89,10 @@ const userSchema = new Schema<IUser>(
       type: Number,
       default: 0,
       min: 0,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
   },
   { timestamps: true }

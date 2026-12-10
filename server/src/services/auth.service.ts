@@ -8,6 +8,8 @@ import { ApiError } from "../utils/apiError";
 interface TokenPayload {
   id: string;
   jti: string;
+  /** The user's tokenVersion at issue time; a mismatch means the token is dead. */
+  tv?: number;
 }
 
 interface Tokens {
@@ -41,9 +43,9 @@ const generateRefreshToken = (payload: TokenPayload): string => {
   });
 };
 
-const issueTokens = async (userId: string): Promise<Tokens> => {
+const issueTokens = async (userId: string, tokenVersion = 0): Promise<Tokens> => {
   const jti = crypto.randomUUID();
-  const payload: TokenPayload = { id: userId, jti };
+  const payload: TokenPayload = { id: userId, jti, tv: tokenVersion };
 
   await RefreshToken.create({
     user: userId,
@@ -85,7 +87,7 @@ export const registerUser = async (
   }
 
   const user = await User.create({ username, email, password, fullName });
-  const tokens = await issueTokens(user._id.toString());
+  const tokens = await issueTokens(user._id.toString(), user.tokenVersion ?? 0);
 
   return {
     user: sanitizeUser(user),
@@ -105,7 +107,7 @@ export const loginUser = async (email: string, password: string) => {
     throw new ApiError(401, "Invalid email or password");
   }
 
-  const tokens = await issueTokens(user._id.toString());
+  const tokens = await issueTokens(user._id.toString(), user.tokenVersion ?? 0);
 
   return {
     user: sanitizeUser(user),
@@ -149,7 +151,7 @@ export const refreshUserToken = async (refreshToken: string) => {
   stored.revokedAt = new Date();
   await stored.save();
 
-  return issueTokens(user._id.toString());
+  return issueTokens(user._id.toString(), user.tokenVersion ?? 0);
 };
 
 /** Ends one session (the pair that owns this refresh token id). */
@@ -198,6 +200,9 @@ export const changeUserPassword = async (
   user.password = newPassword;
   await user.save();
 
+  // Bumping the version invalidates every access token that was already issued,
+  // so a password change ends sessions immediately instead of after 15 minutes.
+  await User.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
   await revokeAllSessions(userId);
 
   return { message: "Password updated. Please log in again." };

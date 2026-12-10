@@ -34,12 +34,18 @@ export const protect = async (
     const decoded = jwt.verify(token, config.jwtAccessSecret) as {
       id: string;
       jti?: string;
+      tv?: number;
     };
 
     const user = await User.findById(decoded.id).select("-password");
 
     if (!user) {
       throw new ApiError(401, "User belonging to this token no longer exists.");
+    }
+
+    // Tokens issued before a password change carry an older version and are dead.
+    if ((decoded.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+      throw new ApiError(401, "Session ended. Please log in again.");
     }
 
     req.user = {
@@ -68,10 +74,11 @@ export const optionalAuth = async (
 
     const decoded = jwt.verify(token, config.jwtAccessSecret) as {
       id: string;
+      tv?: number;
     };
     const user = await User.findById(decoded.id).select("-password");
 
-    if (user) {
+    if (user && (decoded.tv ?? 0) === (user.tokenVersion ?? 0)) {
       req.user = {
         id: user._id.toString(),
         username: user.username,
