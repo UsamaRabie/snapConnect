@@ -1,6 +1,21 @@
 import type { NextConfig } from "next";
+import { DEFAULT_API_ORIGIN } from "./src/lib/apiOrigin";
+
+// The browser calls /api/v1 on its own origin and Next forwards it to the API.
+// Same-origin requests keep the refresh cookie first-party, which is what lets a
+// session survive a reload in Safari and Firefox (they block third-party cookies).
+const apiOrigin = process.env.API_PROXY_TARGET || DEFAULT_API_ORIGIN;
 
 const nextConfig: NextConfig = {
+  async rewrites() {
+    return [
+      {
+        source: "/api/v1/:path*",
+        destination: `${apiOrigin}/api/v1/:path*`,
+      },
+    ];
+  },
+
   images: {
     remotePatterns: [
       {

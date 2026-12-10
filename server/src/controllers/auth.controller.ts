@@ -8,14 +8,15 @@ import { AuthRequest } from "../middleware/auth";
 const ACCESS_TOKEN_MAX_AGE = 15 * 60 * 1000;
 const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
-// The client is deployed on a different origin from the API, so the refresh
-// cookie has to be SameSite=None in production or the browser will never send it
-// back (and every session would die after 15 minutes). SameSite=None requires
-// Secure, which is only set in production where the API is served over HTTPS.
+// The browser reaches the API through the site's own origin (the /api/v1 rewrite
+// in client/next.config.ts), so the refresh cookie is first-party and SameSite=Lax
+// is enough. Lax also keeps a cross-site form post from carrying it, which
+// SameSite=None would allow. Secure stays on in production, where the site is
+// served over HTTPS.
 const cookieOptions = {
   httpOnly: true,
   secure: config.nodeEnv === "production",
-  sameSite: config.nodeEnv === "production" ? ("none" as const) : ("strict" as const),
+  sameSite: "lax" as const,
   path: "/",
 };
 

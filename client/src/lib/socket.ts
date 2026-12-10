@@ -1,22 +1,23 @@
 import { io, Socket } from "socket.io-client";
 import { getAccessToken } from "./axios";
+import { DEFAULT_API_ORIGIN } from "./apiOrigin";
 
-const TOKEN_KEY = "snapconnect_access_token";
-
+// The socket talks to the API origin directly (the browser does not proxy
+// WebSockets), and authenticates with the in-memory access token. The token is
+// never read from storage.
 const getBaseUrl = () => {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
-  return apiUrl.replace(/\/api\/v1\/?$/, "");
+  const explicit = process.env.NEXT_PUBLIC_SOCKET_URL;
+  if (explicit) return explicit;
+
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  if (apiUrl && apiUrl.startsWith("http")) {
+    return apiUrl.replace(/\/api\/v1\/?$/, "");
+  }
+
+  return process.env.NODE_ENV === "production" ? DEFAULT_API_ORIGIN : "http://localhost:5000";
 };
 
-const resolveToken = (): string | null => {
-  const memory = getAccessToken();
-  if (memory) return memory;
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-};
+const resolveToken = (): string | null => getAccessToken();
 
 let socket: Socket | null = null;
 

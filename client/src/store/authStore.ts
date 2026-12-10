@@ -1,30 +1,12 @@
 import { create } from "zustand";
 import type { IUser, LoginInput, RegisterInput } from "@/types";
 import { authApi } from "@/lib/api.service";
-import { setAccessToken } from "@/lib/axios";
+import { refreshSession, setAccessToken } from "@/lib/axios";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
 
-const TOKEN_KEY = "snapconnect_access_token";
-
-const persistToken = (token: string) => {
-  try {
-    localStorage.setItem(TOKEN_KEY, token);
-  } catch { /* localStorage unavailable */ }
-};
-
-const restoreToken = (): string | null => {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-};
-
-const clearPersistedToken = () => {
-  try {
-    localStorage.removeItem(TOKEN_KEY);
-  } catch { /* localStorage unavailable */ }
-};
+// The access token is held in memory by lib/axios and never written to
+// localStorage, so page scripts cannot read it. A reload rebuilds the session by
+// trading the httpOnly refresh cookie for a new access token.
 
 interface AuthState {
   user: IUser | null;
@@ -56,7 +38,6 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const result = await authApi.login(input);
       setAccessToken(result.accessToken);
-      persistToken(result.accessToken);
       set({
         user: result.user,
         isAuthenticated: true,
@@ -76,7 +57,6 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const result = await authApi.register(input);
       setAccessToken(result.accessToken);
-      persistToken(result.accessToken);
       set({
         user: result.user,
         isAuthenticated: true,
@@ -98,7 +78,6 @@ export const useAuthStore = create<AuthState>((set) => ({
       // Proceed with local logout even if API fails
     } finally {
       setAccessToken(null);
-      clearPersistedToken();
       disconnectSocket();
       set({ user: null, isAuthenticated: false, error: null });
     }
@@ -107,15 +86,15 @@ export const useAuthStore = create<AuthState>((set) => ({
   checkAuth: async () => {
     set({ isLoading: true });
     try {
-      const stored = restoreToken();
-      if (stored) setAccessToken(stored);
+      // Recover the session from the httpOnly refresh cookie, then read the user.
+      const token = await refreshSession();
+      if (!token) throw new Error("No session");
 
       const user = await authApi.getMe();
       set({ user, isAuthenticated: true, isLoading: false, hasChecked: true });
       connectSocket();
     } catch {
       setAccessToken(null);
-      clearPersistedToken();
       disconnectSocket();
       set({
         user: null,

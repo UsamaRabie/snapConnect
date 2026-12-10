@@ -120,8 +120,16 @@ Expected response:
 
 | Key | Value |
 |-----|-------|
-| `NEXT_PUBLIC_API_URL` | `https://snapconnect-api.onrender.com/api/v1` |
+| `NEXT_PUBLIC_API_URL` | `/api/v1` |
 | `NEXT_PUBLIC_BASE_URL` | `https://snapconnect.vercel.app` |
+| `API_PROXY_TARGET` | `https://snapconnect-api.onrender.com` |
+
+`NEXT_PUBLIC_API_URL` is deliberately a relative path. The browser then calls the
+site's own origin and the rewrite in `client/next.config.ts` forwards `/api/v1/*`
+to the API. The session cookie is first-party that way: Safari and Firefox block
+third-party cookies, so pointing the browser straight at the Render domain would
+lose the session on every reload. `API_PROXY_TARGET` is server-side only and
+defaults to the same Render URL.
 
 ### D. Deploy
 
