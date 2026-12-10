@@ -28,10 +28,11 @@
 6. Copy the connection string (starts with `mongodb+srv://`)
 7. Replace `<password>` with your database user password
 
-**Your connection string:**
+**Your connection string** (never commit the real one — this file is public):
 ```
 mongodb+srv://<db-user>:<db-password>@<cluster>.mongodb.net/snapconnect?retryWrites=true&w=majority
 ```
+Store it only in the Render dashboard environment variables (and in your local `server/.env`, which is gitignored).
 
 ---
 

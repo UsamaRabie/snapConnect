@@ -122,7 +122,8 @@ export const remove = catchAsync(
   async (req: AuthRequest, res: Response) => {
     const id = req.params.id as string;
 
-    const post = await postService.getPostById(id, req.user!.id);
+    // Authorize first: a non-owner must not be able to delete the owner's media.
+    const post = await postService.getOwnedPost(id, req.user!.id);
     if (post.imagePublicId) {
       await deleteFromCloudinary(post.imagePublicId).catch(() => {});
     }
@@ -145,8 +146,9 @@ export const update = catchAsync(
     let imagePublicId: string | undefined;
 
     if (req.file) {
+      // Authorize before any Cloudinary delete/upload happens.
+      const existing = await postService.getOwnedPost(id, req.user!.id);
       await validateFileMagicBytes(req.file.path);
-      const existing = await postService.getPostById(id, req.user!.id);
       if (existing.imagePublicId) {
         await deleteFromCloudinary(existing.imagePublicId).catch(() => {});
       }

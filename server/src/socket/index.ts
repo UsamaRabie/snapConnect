@@ -1,7 +1,9 @@
 import { Server as HttpServer } from "http";
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import { config } from "../config/env";
+import Conversation from "../models/conversation.model";
 
 let io: Server | null = null;
 
@@ -13,6 +15,22 @@ const parseCookies = (cookieHeader?: string): Record<string, string> => {
     if (key) cookies[key.trim()] = rest.join("=");
   }
   return cookies;
+};
+
+// A room may only be joined by a participant. Without this check any authenticated
+// socket could subscribe to another pair's conversation and read their messages.
+const isConversationParticipant = async (
+  conversationId: string,
+  userId: string
+): Promise<boolean> => {
+  if (typeof conversationId !== "string" || !mongoose.isValidObjectId(conversationId)) {
+    return false;
+  }
+  const conversation = await Conversation.exists({
+    _id: conversationId,
+    participants: userId,
+  });
+  return !!conversation;
 };
 
 export const initSocket = (httpServer: HttpServer) => {
@@ -59,16 +77,27 @@ export const initSocket = (httpServer: HttpServer) => {
       socket.leave(`post:${postId}`);
     });
 
-    socket.on("join:conversation", (conversationId: string) => {
-      socket.join(`conversation:${conversationId}`);
+    socket.on("join:conversation", async (conversationId: string) => {
+      try {
+        if (await isConversationParticipant(conversationId, userId)) {
+          socket.join(`conversation:${conversationId}`);
+        }
+      } catch {
+        // A bad id or a database blip must never crash the socket handler.
+      }
     });
 
     socket.on("leave:conversation", (conversationId: string) => {
       socket.leave(`conversation:${conversationId}`);
     });
 
-    socket.on("message:typing", (data: { conversationId: string; userId: string }) => {
-      socket.to(`conversation:${data.conversationId}`).emit("message:typing", data);
+    socket.on("message:typing", (data: { conversationId: string }) => {
+      if (!data || typeof data.conversationId !== "string") return;
+      const room = `conversation:${data.conversationId}`;
+      // Only relay from a socket that is actually in that conversation, and always
+      // send the authenticated user id so typing events cannot be spoofed.
+      if (!socket.rooms.has(room)) return;
+      socket.to(room).emit("message:typing", { conversationId: data.conversationId, userId });
     });
 
     socket.on("disconnect", () => {});

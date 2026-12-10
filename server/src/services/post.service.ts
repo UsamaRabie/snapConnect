@@ -216,6 +216,14 @@ export const getPostById = async (postId: string, userId: string): Promise<any> 
   };
 };
 
+// Ownership-scoped read used by destructive endpoints, so nothing is deleted or
+// uploaded before the caller is proven to own the post.
+export const getOwnedPost = async (postId: string, userId: string) => {
+  const post = await Post.findOne({ _id: postId, user: userId }).lean();
+  if (!post) throw new ApiError(404, "Post not found or not authorized");
+  return post;
+};
+
 export const likePost = async (userId: string, postId: string) => {
   const post = await Post.findById(postId).select("_id user");
   if (!post) {
