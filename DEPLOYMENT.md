@@ -204,6 +204,22 @@ Click **Deploy**. First build takes 2-3 minutes.
 
 ## Maintenance
 
+### One-time repair: duplicate conversations
+
+Before the unique index on `Conversation.key` existed, two users opening a chat with each other at the same moment could create two conversations for the same pair. The code now prevents that; this script repairs the data that was already affected. It merges the duplicates (messages are moved, never deleted), keeps the oldest conversation, then backfills the pair key and creates the unique index.
+
+Run it once against the production database, from `server/`:
+
+```bash
+# 1. see what it would do, change nothing
+npm run migrate:conversations -- --dry-run
+
+# 2. apply
+npm run migrate:conversations
+```
+
+It reads `MONGODB_URI` from `server/.env` or the environment, prints the counts it changed, and exits non-zero if anything is left duplicated. Running it again is a no-op. On a build without dev dependencies use `npm run build && npm run migrate:conversations:dist` instead.
+
 ### MongoDB Backup
 Atlas provides automated backups on paid tiers. For free tier, use `mongodump`:
 ```bash

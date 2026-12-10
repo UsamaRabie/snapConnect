@@ -8,7 +8,9 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "lint": "eslint src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "migrate:conversations": "tsx src/scripts/merge-duplicate-conversations.ts",
+    "migrate:conversations:dist": "node dist/scripts/merge-duplicate-conversations.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -1,23 +1,44 @@
 import Conversation from "../models/conversation.model";
 import Message from "../models/message.model";
 import { paginateQuery } from "../utils/helpers";
+import { conversationKey } from "../utils/conversationKey";
 import { ApiError } from "../utils/apiError";
 import { emitNewMessage } from "../socket";
 import { createNotification } from "./notification.service";
 
+// Oldest first, so if a pair still has duplicates left over from before the unique
+// index existed every request keeps returning the same one.
+const findConversationBetween = (userId: string, otherUserId: string) =>
+  Conversation.findOne({
+    participants: { $all: [userId, otherUserId], $size: 2 },
+  })
+    .sort({ createdAt: 1, _id: 1 })
+    .populate("lastMessage");
+
 export const getOrCreateConversation = async (userId: string, otherUserId: string) => {
   const participants = [userId, otherUserId].sort();
+  const key = conversationKey(userId, otherUserId);
 
-  let conversation = await Conversation.findOne({
-    participants: { $all: [userId, otherUserId], $size: 2 },
-  }).populate("lastMessage");
+  const existing = await findConversationBetween(userId, otherUserId);
+  if (existing) return existing;
 
-  if (!conversation) {
-    conversation = await Conversation.create({ participants });
-    await conversation.populate("lastMessage");
+  try {
+    const created = await Conversation.create({ participants, key });
+    await created.populate("lastMessage");
+    return created;
+  } catch (error) {
+    // Two requests for the same pair can both get past the read above. The unique
+    // index on `key` lets exactly one of them insert; the other lands here and
+    // returns the winner's conversation instead of a duplicate-key error.
+    if ((error as { code?: number }).code !== 11000) throw error;
+
+    const winner =
+      (await findConversationBetween(userId, otherUserId)) ??
+      (await Conversation.findOne({ key }).populate("lastMessage"));
+
+    if (!winner) throw error;
+    return winner;
   }
-
-  return conversation;
 };
 
 export const getUserConversations = async (userId: string) => {
