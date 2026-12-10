@@ -8,22 +8,20 @@ import { AuthRequest } from "../middleware/auth";
 const ACCESS_TOKEN_MAX_AGE = 15 * 60 * 1000;
 const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
-const setAuthCookies = (res: Response, accessToken: string, refreshToken: string) => {
-  res.cookie("accessToken", accessToken, {
-    httpOnly: true,
-    secure: config.nodeEnv === "production",
-    sameSite: "strict",
-    maxAge: ACCESS_TOKEN_MAX_AGE,
-    path: "/",
-  });
+// The client is deployed on a different origin from the API, so the refresh
+// cookie has to be SameSite=None in production or the browser will never send it
+// back (and every session would die after 15 minutes). SameSite=None requires
+// Secure, which is only set in production where the API is served over HTTPS.
+const cookieOptions = {
+  httpOnly: true,
+  secure: config.nodeEnv === "production",
+  sameSite: config.nodeEnv === "production" ? ("none" as const) : ("strict" as const),
+  path: "/",
+};
 
-  res.cookie("refreshToken", refreshToken, {
-    httpOnly: true,
-    secure: config.nodeEnv === "production",
-    sameSite: "strict",
-    maxAge: REFRESH_TOKEN_MAX_AGE,
-    path: "/",
-  });
+const setAuthCookies = (res: Response, accessToken: string, refreshToken: string) => {
+  res.cookie("accessToken", accessToken, { ...cookieOptions, maxAge: ACCESS_TOKEN_MAX_AGE });
+  res.cookie("refreshToken", refreshToken, { ...cookieOptions, maxAge: REFRESH_TOKEN_MAX_AGE });
 };
 
 const clearAuthCookies = (res: Response) => {
@@ -49,7 +47,6 @@ export const register = catchAsync(async (req: Request, res: Response) => {
     data: {
       user: result.user,
       accessToken: result.tokens.accessToken,
-      refreshToken: result.tokens.refreshToken,
     },
   });
 });
@@ -67,7 +64,6 @@ export const login = catchAsync(async (req: Request, res: Response) => {
     data: {
       user: result.user,
       accessToken: result.tokens.accessToken,
-      refreshToken: result.tokens.refreshToken,
     },
   });
 });
@@ -91,14 +87,13 @@ export const refresh = catchAsync(async (req: Request, res: Response) => {
     statusCode: 200,
     data: {
       accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
     },
   });
 });
 
 export const logout = catchAsync(async (req: AuthRequest, res: Response) => {
   if (req.user) {
-    await authService.logoutUser(req.user.id);
+    await authService.logoutUser(req.user.id, req.user.jti);
   }
 
   clearAuthCookies(res);
@@ -106,6 +101,23 @@ export const logout = catchAsync(async (req: AuthRequest, res: Response) => {
   sendResponse(res, {
     statusCode: 200,
     message: "Logged out successfully",
+  });
+});
+
+export const changePassword = catchAsync(async (req: AuthRequest, res: Response) => {
+  const { currentPassword, newPassword } = req.body;
+
+  const result = await authService.changeUserPassword(
+    req.user!.id,
+    currentPassword,
+    newPassword
+  );
+
+  clearAuthCookies(res);
+
+  sendResponse(res, {
+    statusCode: 200,
+    message: result.message,
   });
 });
 

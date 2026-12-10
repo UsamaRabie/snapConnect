@@ -56,6 +56,16 @@ export const authApi = {
       return handleError(error);
     }
   },
+  changePassword: async (input: {
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<void> => {
+    try {
+      await apiClient.post("/auth/change-password", input);
+    } catch (error) {
+      return handleError(error);
+    }
+  },
   getMe: async (): Promise<IUser> => {
     try {
       const { data } = await apiClient.get<ApiResponse<{ user: IUser }>>(

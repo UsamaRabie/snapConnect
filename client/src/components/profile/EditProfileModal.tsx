@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useRef, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import { Camera, X, Loader2 } from "lucide-react";
 import type { IUser } from "@/types";
-import { userApi } from "@/lib/api.service";
+import { userApi, authApi } from "@/lib/api.service";
+import { useAuthStore } from "@/store/authStore";
 import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
 import { Modal } from "@/components/common/Modal";
@@ -36,6 +38,44 @@ export function EditProfileModal({
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
+
+  const router = useRouter();
+  const { logout } = useAuthStore();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  const handleChangePassword = async () => {
+    setPasswordError("");
+    setPasswordSuccess("");
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError("The new passwords do not match");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError("The new password must be at least 8 characters");
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      await authApi.changePassword({ currentPassword, newPassword });
+      setPasswordSuccess("Password updated. Signing you out...");
+      setTimeout(async () => {
+        await logout();
+        router.push("/login");
+      }, 1200);
+    } catch (err: any) {
+      setPasswordError(err.message || "Could not change the password");
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
 
   const checkUsername = async (val: string) => {
     if (val === user.username) {
@@ -223,6 +263,64 @@ export function EditProfileModal({
           <p className="mt-1 text-right text-xs text-dark-500">
             {bio.length}/150
           </p>
+        </div>
+
+        <div className="rounded-lg border border-dark-600 p-4">
+          <button
+            type="button"
+            onClick={() => setPasswordOpen((open) => !open)}
+            className="flex w-full items-center justify-between text-sm font-medium text-dark-200"
+          >
+            <span>Change password</span>
+            <span className="text-dark-400">{passwordOpen ? "\u2212" : "+"}</span>
+          </button>
+
+          {passwordOpen && (
+            <div className="mt-3 space-y-3">
+              <Input
+                id="ef-current-password"
+                label="Current password"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+              <Input
+                id="ef-new-password"
+                label="New password"
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+              <Input
+                id="ef-confirm-password"
+                label="Confirm new password"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
+              {passwordError && (
+                <p className="text-xs text-red-400">{passwordError}</p>
+              )}
+              {passwordSuccess && (
+                <p className="text-xs text-green-500">{passwordSuccess}</p>
+              )}
+              <Button
+                type="button"
+                onClick={handleChangePassword}
+                isLoading={isChangingPassword}
+                disabled={!currentPassword || !newPassword || !!passwordSuccess}
+                className="w-full"
+              >
+                Update password
+              </Button>
+              <p className="text-xs text-dark-500">
+                Changing your password signs you out everywhere.
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="flex gap-3 pt-2">

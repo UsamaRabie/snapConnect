@@ -9,6 +9,7 @@ export interface AuthRequest extends Request {
     id: string;
     username: string;
     email: string;
+    jti?: string;
   };
 }
 
@@ -18,16 +19,13 @@ export const protect = async (
   next: NextFunction
 ) => {
   try {
-    let token: string | undefined;
-
-    if (
-      req.headers.authorization &&
-      req.headers.authorization.startsWith("Bearer")
-    ) {
-      token = req.headers.authorization.split(" ")[1];
-    } else if (req.cookies?.accessToken) {
-      token = req.cookies.accessToken;
-    }
+    // Bearer only. Accepting the cookie here as well would make every state
+    // changing route reachable by a cross-site form post (CSRF); the cookie is
+    // used for exactly one thing, POST /auth/refresh.
+    const token =
+      req.headers.authorization && req.headers.authorization.startsWith("Bearer")
+        ? req.headers.authorization.split(" ")[1]
+        : undefined;
 
     if (!token) {
       throw new ApiError(401, "Not authorized. No token provided.");
@@ -35,6 +33,7 @@ export const protect = async (
 
     const decoded = jwt.verify(token, config.jwtAccessSecret) as {
       id: string;
+      jti?: string;
     };
 
     const user = await User.findById(decoded.id).select("-password");
@@ -47,6 +46,7 @@ export const protect = async (
       id: user._id.toString(),
       username: user.username,
       email: user.email,
+      jti: decoded.jti,
     };
     next();
   } catch (error) {
@@ -60,10 +60,9 @@ export const optionalAuth = async (
   next: NextFunction
 ) => {
   try {
-    const token =
-      req.headers.authorization?.startsWith("Bearer")
-        ? req.headers.authorization.split(" ")[1]
-        : req.cookies?.accessToken;
+    const token = req.headers.authorization?.startsWith("Bearer")
+      ? req.headers.authorization.split(" ")[1]
+      : undefined;
 
     if (!token) return next();
 
