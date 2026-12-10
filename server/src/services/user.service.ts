@@ -107,7 +107,7 @@ export const searchUsers = async (
     User.countDocuments(filter),
   ]);
 
-  let followStatus: Map<string, boolean> = new Map();
+  const followStatus: Map<string, boolean> = new Map();
   if (currentUserId && users.length > 0) {
     const userIds = users.map((u) => u._id);
     const follows = await Follow.find({
@@ -163,7 +163,7 @@ export const searchSuggestions = async (
     .limit(maxResults)
     .lean();
 
-  let followStatus: Map<string, boolean> = new Map();
+  const followStatus: Map<string, boolean> = new Map();
   if (currentUserId && users.length > 0) {
     const userIds = users.map((u) => u._id);
     const follows = await Follow.find({
