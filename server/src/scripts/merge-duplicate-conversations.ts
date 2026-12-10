@@ -74,8 +74,10 @@ const main = async (): Promise<void> => {
 
   let duplicateGroups = 0;
   let deleted = 0;
+  let emptiedDuplicates = 0;
   let movedMessages = 0;
   let backfilled = 0;
+  let groupsWithNoMessages = 0;
 
   for (const [key, documents] of groups) {
     const [canonical, ...extras] = documents;
@@ -93,7 +95,10 @@ const main = async (): Promise<void> => {
     duplicateGroups += 1;
     const extraIds = extras.map((d) => d._id);
     const messagesInExtras = await Message.countDocuments({ conversation: { $in: extraIds } });
+    const messagesInCanonical = await Message.countDocuments({ conversation: canonical._id });
     movedMessages += messagesInExtras;
+    if (messagesInExtras === 0) emptiedDuplicates += extraIds.length;
+    if (messagesInExtras + messagesInCanonical === 0) groupsWithNoMessages += 1;
     console.log(
       `Merge ${key}: ${documents.length} conversations -> keep ${canonical._id}, ` +
         `remove ${extraIds.length}, move ${messagesInExtras} messages`
@@ -154,7 +159,9 @@ const main = async (): Promise<void> => {
   console.log("");
   console.log(`Duplicate groups found:   ${duplicateGroups}`);
   console.log(`Conversations removed:    ${dryRun ? "0 (dry run)" : deleted}`);
+  console.log(`  of those with no messages: ${dryRun ? `${emptiedDuplicates} would go` : emptiedDuplicates}`);
   console.log(`Messages moved:           ${dryRun ? `${movedMessages} would move` : movedMessages}`);
+  console.log(`Pairs left with no messages at all: ${groupsWithNoMessages}`);
   console.log(`Keys backfilled:          ${dryRun ? `${backfilled} would be set` : backfilled}`);
   console.log(`Conversations skipped:    ${skipped}`);
   console.log(`Conversations remaining:  ${remaining.length}`);
