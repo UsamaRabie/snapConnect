@@ -119,7 +119,8 @@ export const checkUsername = catchAsync(
 
 export const getUserPosts = catchAsync(
   async (req: AuthRequest, res: Response) => {
-    const userId = req.params.userId as string;
+    // The route is declared as /:id/posts, so the parameter is `id`.
+    const userId = req.params.id as string;
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 12;
 

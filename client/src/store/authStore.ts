@@ -30,6 +30,8 @@ interface AuthState {
   user: IUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** True once the first session check has finished, success or failure. */
+  hasChecked: boolean;
   error: string | null;
 
   setUser: (user: IUser | null) => void;
@@ -44,6 +46,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   isAuthenticated: false,
   isLoading: false,
+  hasChecked: false,
   error: null,
 
   setUser: (user) => set({ user, isAuthenticated: !!user }),
@@ -108,13 +111,18 @@ export const useAuthStore = create<AuthState>((set) => ({
       if (stored) setAccessToken(stored);
 
       const user = await authApi.getMe();
-      set({ user, isAuthenticated: true, isLoading: false });
+      set({ user, isAuthenticated: true, isLoading: false, hasChecked: true });
       connectSocket();
     } catch {
       setAccessToken(null);
       clearPersistedToken();
       disconnectSocket();
-      set({ user: null, isAuthenticated: false, isLoading: false });
+      set({
+        user: null,
+        isAuthenticated: false,
+        isLoading: false,
+        hasChecked: true,
+      });
     }
   },
 

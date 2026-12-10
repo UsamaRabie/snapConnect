@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from "express";
 const stripHtml = (value: string): string =>
   value.replace(/<[^>]*>/g, "").trim();
 
-const sanitizeValue = (value: unknown): unknown => {
+export const sanitizeValue = (value: unknown): unknown => {
   if (typeof value === "string") return stripHtml(value);
   if (Array.isArray(value)) return value.map(sanitizeValue);
   if (value && typeof value === "object") {
@@ -24,11 +24,11 @@ export const sanitizeInput = (
   _res: Response,
   next: NextFunction
 ) => {
-  if (req.body) {
+  if (req.body && typeof req.body === "object") {
+    // Strip tags from every string in the body, not just a fixed key list, so a
+    // new field cannot quietly arrive unsanitized.
     for (const key of Object.keys(req.body)) {
-      if (TEXT_FIELDS.has(key) && typeof req.body[key] === "string") {
-        req.body[key] = stripHtml(req.body[key]);
-      }
+      req.body[key] = sanitizeValue(req.body[key]);
     }
   }
   if (req.query) {

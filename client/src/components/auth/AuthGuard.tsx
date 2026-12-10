@@ -11,17 +11,20 @@ interface AuthGuardProps {
 
 export function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter();
-  const { isAuthenticated, isLoading, checkAuth } = useAuthStore();
+  const { isAuthenticated, isLoading, hasChecked, checkAuth } = useAuthStore();
 
   useEffect(() => {
     checkAuth();
   }, []);
 
+  // Wait for the first check to finish before redirecting. Reading isLoading on
+  // the very first render (false, not yet authenticated) bounced signed-in users
+  // to /login on every hard load.
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (hasChecked && !isAuthenticated) {
       router.replace("/login");
     }
-  }, [isAuthenticated, isLoading, router]);
+  }, [isAuthenticated, hasChecked, router]);
 
   if (isLoading) {
     return (

@@ -1,21 +1,20 @@
 import multer from "multer";
+import { RequestHandler } from "express";
 import path from "path";
 import fs from "fs/promises";
 import { ApiError } from "../utils/apiError";
 
+// Images only: the post model has video fields, but nothing in the app uploads
+// or renders video, so accepting video MIME types only produced a misleading
+// error from the magic-byte check below.
 const ALLOWED_MIMES = new Set([
   "image/jpeg",
   "image/png",
   "image/gif",
   "image/webp",
-  "video/mp4",
-  "video/quicktime",
 ]);
 
-const ALLOWED_EXTENSIONS = new Set([
-  ".jpg", ".jpeg", ".png", ".gif", ".webp",
-  ".mp4", ".mov",
-]);
+const ALLOWED_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp"]);
 
 const MAGIC_BYTES: Record<string, Uint8Array[]> = {
   "image/jpeg": [new Uint8Array([0xFF, 0xD8, 0xFF])],
@@ -40,11 +39,11 @@ const fileFilter = (
   const ext = path.extname(file.originalname).toLowerCase();
 
   if (!ALLOWED_MIMES.has(file.mimetype)) {
-    return cb(new ApiError(400, `Invalid MIME type: ${file.mimetype}. Only images and videos are allowed.`));
+    return cb(new ApiError(400, `Invalid MIME type: ${file.mimetype}. Only images are allowed.`));
   }
 
   if (!ALLOWED_EXTENSIONS.has(ext)) {
-    return cb(new ApiError(400, `Invalid file extension: ${ext}. Only images and videos are allowed.`));
+    return cb(new ApiError(400, `Invalid file extension: ${ext}. Only images are allowed.`));
   }
 
   cb(null, true);
@@ -67,6 +66,23 @@ export const validateFileMagicBytes = async (filePath: string): Promise<void> =>
   } finally {
     await handle.close();
   }
+};
+
+/**
+ * Multer writes the upload to the OS temp directory before any controller runs,
+ * so a rejected validation or a failed magic-byte check used to leave the file
+ * behind. This removes it whenever the response finishes, whatever the outcome.
+ */
+export const cleanupUploadedFile: RequestHandler = (req, _res, next) => {
+  const filePath = req.file?.path;
+  if (filePath) {
+    const remove = () => {
+      fs.unlink(filePath).catch(() => {});
+    };
+    _res.on("finish", remove);
+    _res.on("close", remove);
+  }
+  next();
 };
 
 export const upload = multer({

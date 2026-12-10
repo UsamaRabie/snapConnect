@@ -24,10 +24,13 @@ export const getUserById = async (
     isFollowing = !!follow;
   }
 
+  const isSelf = currentUserId === user._id.toString();
+
   return {
     id: user._id.toString(),
     username: user.username,
-    email: user.email,
+    // The email is the user's own data: only ever returned to them.
+    ...(isSelf ? { email: user.email } : {}),
     fullName: user.fullName,
     bio: user.bio || "",
     avatar: user.avatar || "",
@@ -56,10 +59,12 @@ export const getUserByUsername = async (
     isFollowing = !!follow;
   }
 
+  const isSelf = currentUserId === user._id.toString();
+
   return {
     id: user._id.toString(),
     username: user.username,
-    email: user.email,
+    ...(isSelf ? { email: user.email } : {}),
     fullName: user.fullName,
     bio: user.bio || "",
     avatar: user.avatar || "",
@@ -78,10 +83,10 @@ export const searchUsers = async (
   limit?: number,
   currentUserId?: string
 ): Promise<any> => {
-  const { page: safePage, skip } = paginateQuery(page, limit);
+  const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 
   if (!query || query.trim().length === 0) {
-    return { users: [], pagination: { page: safePage, limit: safePage, total: 0, totalPages: 0 } };
+    return { users: [], pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 } };
   }
 
   const escaped = escapeRegex(query.trim());
@@ -97,7 +102,7 @@ export const searchUsers = async (
       .select(USER_SEARCH_SELECT)
       .sort({ followersCount: -1 })
       .skip(skip)
-      .limit(safePage)
+      .limit(safeLimit)
       .lean(),
     User.countDocuments(filter),
   ]);
@@ -128,9 +133,9 @@ export const searchUsers = async (
     users: mapped,
     pagination: {
       page: safePage,
-      limit: safePage,
+      limit: safeLimit,
       total,
-      totalPages: Math.ceil(total / safePage),
+      totalPages: Math.ceil(total / safeLimit),
     },
   };
 };

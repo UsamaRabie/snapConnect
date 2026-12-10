@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { protect, optionalAuth } from "../middleware/auth";
-import { upload } from "../middleware/upload";
+import { upload, cleanupUploadedFile } from "../middleware/upload";
 import * as userCtrl from "../controllers/user.controller";
 import * as profileCtrl from "../controllers/profile.controller";
 
@@ -16,12 +16,14 @@ router.post(
   "/profile/avatar",
   protect,
   upload.single("avatar"),
+  cleanupUploadedFile,
   profileCtrl.uploadAvatar
 );
 router.post(
   "/profile/cover",
   protect,
   upload.single("coverImage"),
+  cleanupUploadedFile,
   profileCtrl.uploadCoverImage
 );
 

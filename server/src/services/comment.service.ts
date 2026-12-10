@@ -64,13 +64,21 @@ export const createComment = async (
 
   const postUserId = post.user.toString();
   if (postUserId !== userId) {
-    createNotification(postUserId, "comment", userId, postId, comment._id.toString());
+    createNotification(postUserId, "comment", userId, postId, comment._id.toString()).catch(
+      (err) => console.error("comment notification failed:", err.message)
+    );
   }
 
   if (parentCommentId) {
     const parentComment = await Comment.findById(parentCommentId).select("user");
     if (parentComment && parentComment.user.toString() !== userId) {
-      createNotification(parentComment.user.toString(), "reply", userId, postId, comment._id.toString());
+      createNotification(
+        parentComment.user.toString(),
+        "reply",
+        userId,
+        postId,
+        comment._id.toString()
+      ).catch((err) => console.error("reply notification failed:", err.message));
     }
   }
 

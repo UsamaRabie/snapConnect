@@ -18,7 +18,7 @@ import { protect } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { createPostSchema, updatePostSchema } from "../validators/post.validator";
 import { createCommentSchema, updateCommentSchema } from "../validators/comment.validator";
-import { upload } from "../middleware/upload";
+import { upload, cleanupUploadedFile } from "../middleware/upload";
 
 const router = Router();
 
@@ -28,8 +28,22 @@ router.get("/user/:userId", protect, getUserPosts);
 router.get("/saved", protect, saveCtrl.getSaved);
 router.get("/tagged/:userId", protect, getTagged);
 router.get("/:id", protect, getById);
-router.post("/", protect, upload.single("image"), validate(createPostSchema), create);
-router.put("/:id", protect, upload.single("image"), validate(updatePostSchema), update);
+router.post(
+  "/",
+  protect,
+  upload.single("image"),
+  cleanupUploadedFile,
+  validate(createPostSchema),
+  create
+);
+router.put(
+  "/:id",
+  protect,
+  upload.single("image"),
+  cleanupUploadedFile,
+  validate(updatePostSchema),
+  update
+);
 router.post("/:id/like", protect, like);
 router.delete("/:id/like", protect, unlike);
 router.get("/:id/likes", protect, getLikes);

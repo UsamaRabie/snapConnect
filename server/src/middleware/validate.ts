@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { ZodSchema, ZodError } from "zod";
 import { ApiError } from "../utils/apiError";
+import { sanitizeValue } from "./sanitize";
 
 export const validate = (schema: ZodSchema) => {
   return (req: Request, _res: Response, next: NextFunction) => {
@@ -10,7 +11,9 @@ export const validate = (schema: ZodSchema) => {
         query: req.query,
         params: req.params,
       });
-      req.body = parsed.body;
+      // Multipart bodies are parsed by multer after the global sanitizer has
+      // already run, so text that arrives with a file is sanitized here instead.
+      req.body = sanitizeValue(parsed.body);
       next();
     } catch (error) {
       if (error instanceof ZodError) {

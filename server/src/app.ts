@@ -74,14 +74,17 @@ const authLimiter = rateLimit({
 });
 
 app.use("/api", limiter);
-app.use("/api/v1/auth", authLimiter);
+// The strict limiter guards credential guessing only. It used to sit on the whole
+// /auth namespace, so the client's automatic 15-minute token refresh counted
+// against it and locked people out of their own accounts.
+app.use("/api/v1/auth/register", authLimiter);
+app.use("/api/v1/auth/login", authLimiter);
 app.use("/api/v1", routes);
 
 app.get("/api/v1/health", (_req: Request, res: Response) => {
   res.status(200).json({
     status: "success",
     message: "SnapConnect API is running",
-    environment: config.nodeEnv,
     timestamp: new Date().toISOString(),
   });
 });

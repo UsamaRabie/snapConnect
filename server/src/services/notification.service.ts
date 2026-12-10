@@ -57,14 +57,14 @@ export const getUserNotifications = async (
   page?: number,
   limit?: number
 ) => {
-  const { page: safePage, skip } = paginateQuery(page, limit);
+  const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 
   const [notifications, total] = await Promise.all([
     Notification.find({ recipient: userId })
       .populate(NOTIF_POPULATE)
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(safePage)
+      .limit(safeLimit)
       .lean(),
     Notification.countDocuments({ recipient: userId }),
   ]);
@@ -91,9 +91,9 @@ export const getUserNotifications = async (
     }),
     pagination: {
       page: safePage,
-      limit: safePage,
+      limit: safeLimit,
       total,
-      totalPages: Math.ceil(total / safePage),
+      totalPages: Math.ceil(total / safeLimit),
     },
   };
 };

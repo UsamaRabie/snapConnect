@@ -1,6 +1,7 @@
 import Conversation from "../models/conversation.model";
 import Message from "../models/message.model";
 import { paginateQuery } from "../utils/helpers";
+import { ApiError } from "../utils/apiError";
 import { emitNewMessage } from "../socket";
 import { createNotification } from "./notification.service";
 
@@ -59,12 +60,18 @@ export const getConversationMessages = async (
   limit?: number
 ) => {
   const conversation = await Conversation.findById(conversationId);
-  if (!conversation) throw new Error("Conversation not found");
+  if (!conversation) throw new ApiError(404, "Conversation not found");
   if (!conversation.participants.some((p) => p.toString() === userId)) {
-    throw new Error("Not authorized");
+    throw new ApiError(403, "Not authorized to read this conversation");
   }
 
   const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
+
+  // Reading a conversation is what marks the other side's messages as read.
+  await Message.updateMany(
+    { conversation: conversationId, sender: { $ne: userId }, isRead: false },
+    { isRead: true }
+  ).catch(() => {});
 
   const [messages, total] = await Promise.all([
     Message.find({ conversation: conversationId })
@@ -109,9 +116,9 @@ export const sendMessage = async (
   text?: string
 ) => {
   const conversation = await Conversation.findById(conversationId);
-  if (!conversation) throw new Error("Conversation not found");
+  if (!conversation) throw new ApiError(404, "Conversation not found");
   if (!conversation.participants.some((p) => p.toString() === senderId)) {
-    throw new Error("Not authorized");
+    throw new ApiError(403, "Not authorized to post in this conversation");
   }
 
   const message = await Message.create({
@@ -144,7 +151,9 @@ export const sendMessage = async (
   const participantIds = conversation.participants.map((p) => p.toString());
   const otherUserId = participantIds.find((pid) => pid !== senderId);
   if (otherUserId) {
-    createNotification(otherUserId, "message", senderId);
+    createNotification(otherUserId, "message", senderId).catch((err) =>
+      console.error("message notification failed:", err.message)
+    );
   }
   emitNewMessage(conversationId, sanitized, participantIds);
 

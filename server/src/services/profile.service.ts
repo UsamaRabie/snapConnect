@@ -4,20 +4,26 @@ import Post from "../models/post.model";
 import { ApiError } from "../utils/apiError";
 import { createNotification } from "./notification.service";
 
-const sanitizeProfile = (user: any) => ({
+// `privateFields` is true only when the viewer is the owner: the email and the
+// Cloudinary public ids are never handed to another user.
+const sanitizeProfile = (user: any, privateFields = false) => ({
   id: user._id,
   username: user.username,
-  email: user.email,
   fullName: user.fullName,
   bio: user.bio || "",
   avatar: user.avatar || "",
-  avatarPublicId: user.avatarPublicId || "",
   coverImage: user.coverImage || "",
-  coverImagePublicId: user.coverImagePublicId || "",
   followersCount: user.followersCount,
   followingCount: user.followingCount,
   postsCount: user.postsCount,
   createdAt: user.createdAt,
+  ...(privateFields
+    ? {
+        email: user.email,
+        avatarPublicId: user.avatarPublicId || "",
+        coverImagePublicId: user.coverImagePublicId || "",
+      }
+    : {}),
 });
 
 export const getProfile = async (userId: string, currentUserId?: string) => {
@@ -36,7 +42,7 @@ export const getProfile = async (userId: string, currentUserId?: string) => {
   ]);
 
   return {
-    ...sanitizeProfile(user),
+    ...sanitizeProfile(user, currentUserId === user._id.toString()),
     isFollowing,
     followersCount: followers,
     followingCount: following,
@@ -58,7 +64,10 @@ export const getProfileByUsername = async (
       }).then((f) => !!f)
     : false;
 
-  return { ...sanitizeProfile(user), isFollowing };
+  return {
+    ...sanitizeProfile(user, currentUserId === user._id.toString()),
+    isFollowing,
+  };
 };
 
 export const updateProfile = async (
@@ -86,7 +95,7 @@ export const updateProfile = async (
 
   if (!user) throw new ApiError(404, "User not found");
 
-  return sanitizeProfile(user);
+  return sanitizeProfile(user, true);
 };
 
 export const updateAvatar = async (userId: string, avatarPath: string, publicId?: string) => {
@@ -98,7 +107,7 @@ export const updateAvatar = async (userId: string, avatarPath: string, publicId?
 
   if (!user) throw new ApiError(404, "User not found");
 
-  return sanitizeProfile(user);
+  return sanitizeProfile(user, true);
 };
 
 export const updateCoverImage = async (userId: string, coverPath: string, publicId?: string) => {
@@ -110,7 +119,7 @@ export const updateCoverImage = async (userId: string, coverPath: string, public
 
   if (!user) throw new ApiError(404, "User not found");
 
-  return sanitizeProfile(user);
+  return sanitizeProfile(user, true);
 };
 
 export const checkUsername = async (username: string, excludeId?: string) => {

@@ -36,7 +36,9 @@ export const createPost = async (
   if (data.taggedUsers && data.taggedUsers.length > 0) {
     for (const tagUserId of data.taggedUsers) {
       if (tagUserId !== userId) {
-        createNotification(tagUserId, "tag", userId, post._id.toString());
+        createNotification(tagUserId, "tag", userId, post._id.toString()).catch((err) =>
+          console.error("tag notification failed:", err.message)
+        );
       }
     }
   }
@@ -188,6 +190,12 @@ export const getPostById = async (postId: string, userId: string): Promise<any> 
     throw new ApiError(404, "Post not found");
   }
 
+  // Archived posts are hidden everywhere else; they must not be reachable by id
+  // either, except by their owner.
+  if (post.isArchived && (post.user as any)?._id?.toString() !== userId) {
+    throw new ApiError(404, "Post not found");
+  }
+
   const [isLiked, likesCount, savedIds] = await Promise.all([
     Like.exists({ user: userId, post: postId }),
     Like.countDocuments({ post: postId }),
@@ -231,10 +239,7 @@ export const likePost = async (userId: string, postId: string) => {
   }
 
   try {
-    await Promise.all([
-      Like.create({ user: userId, post: postId }),
-      Post.findByIdAndUpdate(postId, { $inc: { likesCount: 1 } }),
-    ]);
+    await Like.create({ user: userId, post: postId });
   } catch (err: any) {
     if (err?.code === 11000) {
       throw new ApiError(409, "Already liked this post");
@@ -242,11 +247,17 @@ export const likePost = async (userId: string, postId: string) => {
     throw err;
   }
 
+  // Only count a like that was actually stored; incrementing alongside the
+  // insert let a rejected duplicate inflate the counter.
+  await Post.findByIdAndUpdate(postId, { $inc: { likesCount: 1 } });
+
   const likesCount = await Post.findById(postId).select("likesCount").lean();
   emitPostLike(postId, userId, likesCount?.likesCount || 0, true);
 
   const postUserId = post.user.toString();
-  createNotification(postUserId, "like", userId, postId);
+  createNotification(postUserId, "like", userId, postId).catch((err) =>
+    console.error("like notification failed:", err.message)
+  );
 
   return { message: "Post liked" };
 };
@@ -257,8 +268,8 @@ export const unlikePost = async (userId: string, postId: string) => {
     throw new ApiError(404, "Like not found");
   }
 
-  const updated = await Post.findByIdAndUpdate(
-    postId,
+  const updated = await Post.findOneAndUpdate(
+    { _id: postId, likesCount: { $gt: 0 } },
     { $inc: { likesCount: -1 } },
     { new: true }
   ).select("likesCount").lean();

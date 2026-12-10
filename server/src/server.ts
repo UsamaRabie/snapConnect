@@ -30,9 +30,10 @@ const start = async () => {
   process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
   process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
+  // A single failed background write (a notification, a socket emit) must not
+  // take the whole API down. Log it and keep serving.
   process.on("unhandledRejection", (err: Error) => {
-    console.error("Unhandled Rejection:", err.message);
-    server.close(() => process.exit(1));
+    console.error("Unhandled Rejection:", err?.message || err);
   });
 
   process.on("uncaughtException", (err: Error) => {
