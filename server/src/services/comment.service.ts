@@ -45,17 +45,16 @@ export const createComment = async (
     if (depth > 100) throw new ApiError(400, "Maximum nesting depth reached");
   }
 
-  const [comment] = await Promise.all([
-    Comment.create({
-      user: userId,
-      post: postId,
-      text,
-      parentComment: parentCommentId || null,
-      ancestors: ancestors.map((id) => new mongoose.Types.ObjectId(id)),
-      depth,
-    }),
-    Post.findByIdAndUpdate(postId, { $inc: { commentsCount: 1 } }),
-  ]);
+  const comment = await Comment.create({
+    user: userId,
+    post: postId,
+    text,
+    parentComment: parentCommentId ?? undefined,
+    ancestors: ancestors.map((id) => new mongoose.Types.ObjectId(id)),
+    depth,
+  });
+
+  await Post.findByIdAndUpdate(postId, { $inc: { commentsCount: 1 } });
 
   await Comment.populate(comment, COMMENT_POPULATE);
 

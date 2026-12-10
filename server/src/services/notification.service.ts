@@ -24,8 +24,8 @@ export const createNotification = async (
     recipient: recipientId,
     type,
     sender: senderId,
-    post: postId || null,
-    comment: commentId || null,
+    post: postId ?? undefined,
+    comment: commentId ?? undefined,
   });
 
   await Notification.populate(notification, NOTIF_POPULATE);
