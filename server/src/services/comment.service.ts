@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import Post from "../models/post.model";
+import { getActivePost } from "./post.service";
 import Comment from "../models/comment.model";
 import { ApiError } from "../utils/apiError";
 import { paginateQuery } from "../utils/helpers";
@@ -28,8 +29,7 @@ export const createComment = async (
   text: string,
   parentCommentId?: string
 ) => {
-  const post = await Post.findById(postId);
-  if (!post) throw new ApiError(404, "Post not found");
+  const post = await getActivePost(postId);
 
   let ancestors: string[] = [];
   let depth = 0;
@@ -89,8 +89,7 @@ export const getPostComments = async (
   page?: number,
   limit?: number
 ): Promise<any> => {
-  const post = await Post.findById(postId);
-  if (!post) throw new ApiError(404, "Post not found");
+  await getActivePost(postId);
 
   const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 
@@ -153,6 +152,9 @@ export const getCommentThread = async (
 ): Promise<any> => {
   const comment = await Comment.findById(commentId).populate(COMMENT_POPULATE);
   if (!comment) throw new ApiError(404, "Comment not found");
+
+  // A comment on an archived post is as hidden as the post itself.
+  await getActivePost(comment.post.toString());
 
   const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 

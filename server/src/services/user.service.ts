@@ -85,6 +85,12 @@ export const searchUsers = async (
 ): Promise<any> => {
   const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 
+  // Express can hand back an object here ("?q[$ne]=x"), which used to reach
+  // .trim() and turn into a 500.
+  if (typeof query !== "string") {
+    throw new ApiError(400, "Search query must be a single text value");
+  }
+
   if (!query || query.trim().length === 0) {
     return { users: [], pagination: { page: safePage, limit: safeLimit, total: 0, totalPages: 0 } };
   }
@@ -145,6 +151,10 @@ export const searchSuggestions = async (
   currentUserId?: string,
   maxResults = 5
 ): Promise<any> => {
+  if (typeof query !== "string") {
+    throw new ApiError(400, "Search query must be a single text value");
+  }
+
   if (!query || query.trim().length < 2) {
     return { users: [] };
   }

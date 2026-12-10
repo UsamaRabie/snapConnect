@@ -2,7 +2,9 @@ import User, { IUser } from "../models/user.model";
 import Follow from "../models/follow.model";
 import Post from "../models/post.model";
 import { ApiError } from "../utils/apiError";
+import { paginateQuery } from "../utils/helpers";
 import { createNotification } from "./notification.service";
+import { publicPost } from "./post.service";
 
 // `privateFields` is true only when the viewer is the owner: the email and the
 // Cloudinary public ids are never handed to another user.
@@ -78,6 +80,16 @@ export const updateProfile = async (
     username?: string;
   }
 ) => {
+  if (updates.username !== undefined && typeof updates.username !== "string") {
+    throw new ApiError(400, "Username must be text");
+  }
+  if (updates.fullName !== undefined && typeof updates.fullName !== "string") {
+    throw new ApiError(400, "Full name must be text");
+  }
+  if (updates.bio !== undefined && typeof updates.bio !== "string") {
+    throw new ApiError(400, "Bio must be text");
+  }
+
   if (updates.username) {
     const existing = await User.findOne({
       username: updates.username.toLowerCase(),
@@ -123,6 +135,9 @@ export const updateCoverImage = async (userId: string, coverPath: string, public
 };
 
 export const checkUsername = async (username: string, excludeId?: string) => {
+  if (typeof username !== "string") {
+    throw new ApiError(400, "Username must be a single text value");
+  }
   const query: any = { username: username.toLowerCase() };
   if (excludeId) query._id = { $ne: excludeId };
 
@@ -134,9 +149,7 @@ export const checkUsername = async (username: string, excludeId?: string) => {
 };
 
 export const getUserPosts = async (userId: string, page = 1, limit = 12) => {
-  const safePage = Math.max(1, page);
-  const safeLimit = Math.min(Math.max(1, limit), 50);
-  const skip = (safePage - 1) * safeLimit;
+  const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 
   const [posts, total] = await Promise.all([
     Post.find({ user: userId, isArchived: false })
@@ -148,7 +161,7 @@ export const getUserPosts = async (userId: string, page = 1, limit = 12) => {
   ]);
 
   return {
-    posts,
+    posts: posts.map((post) => publicPost(post)),
     pagination: {
       page: safePage,
       limit: safeLimit,
@@ -159,9 +172,7 @@ export const getUserPosts = async (userId: string, page = 1, limit = 12) => {
 };
 
 export const getFollowers = async (userId: string, page = 1, limit = 20) => {
-  const safePage = Math.max(1, page);
-  const safeLimit = Math.min(Math.max(1, limit), 100);
-  const skip = (safePage - 1) * safeLimit;
+  const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 
   const [follows, total] = await Promise.all([
     Follow.find({ following: userId })
@@ -194,9 +205,7 @@ export const getFollowers = async (userId: string, page = 1, limit = 20) => {
 };
 
 export const getFollowing = async (userId: string, page = 1, limit = 20) => {
-  const safePage = Math.max(1, page);
-  const safeLimit = Math.min(Math.max(1, limit), 100);
-  const skip = (safePage - 1) * safeLimit;
+  const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 
   const [follows, total] = await Promise.all([
     Follow.find({ follower: userId })
@@ -242,7 +251,16 @@ export const followUser = async (followerId: string, followingId: string) => {
   });
   if (existing) throw new ApiError(409, "Already following this user");
 
-  await Follow.create({ follower: followerId, following: followingId });
+  try {
+    await Follow.create({ follower: followerId, following: followingId });
+  } catch (error) {
+    // Two clicks at once: the unique index keeps one row and the loser gets the
+    // same answer as a repeat follow instead of a duplicate-key 409.
+    if ((error as { code?: number }).code === 11000) {
+      throw new ApiError(409, "Already following this user");
+    }
+    throw error;
+  }
 
   await Promise.all([
     User.findByIdAndUpdate(followerId, { $inc: { followingCount: 1 } }),
@@ -258,9 +276,7 @@ export const getSuggestedUsers = async (
   page = 1,
   limit = 10
 ) => {
-  const safePage = Math.max(1, page);
-  const safeLimit = Math.min(Math.max(1, limit), 100);
-  const skip = (safePage - 1) * safeLimit;
+  const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 
   const followed = await Follow.find({ follower: userId }).select("following");
   const followedIds = followed.map((f) => f.following);
@@ -301,9 +317,10 @@ export const unfollowUser = async (followerId: string, followingId: string) => {
 
   if (!follow) throw new ApiError(404, "Follow relationship not found");
 
+  // Never let a counter drop below zero, whatever the stored data looks like.
   await Promise.all([
-    User.findByIdAndUpdate(followerId, { $inc: { followingCount: -1 } }),
-    User.findByIdAndUpdate(followingId, { $inc: { followersCount: -1 } }),
+    User.updateOne({ _id: followerId, followingCount: { $gt: 0 } }, { $inc: { followingCount: -1 } }),
+    User.updateOne({ _id: followingId, followersCount: { $gt: 0 } }, { $inc: { followersCount: -1 } }),
   ]);
 
   return { message: "Unfollowed successfully" };

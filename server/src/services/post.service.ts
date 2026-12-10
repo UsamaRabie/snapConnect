@@ -2,12 +2,30 @@ import Post from "../models/post.model";
 import Like from "../models/like.model";
 import Comment from "../models/comment.model";
 import Follow from "../models/follow.model";
+import SavedPost from "../models/savedPost.model";
+import Notification from "../models/notification.model";
 import User from "../models/user.model";
 import { ApiError } from "../utils/apiError";
 import { paginateQuery } from "../utils/helpers";
 import { emitPostLike } from "../socket";
 import { createNotification } from "./notification.service";
 import { getSavedPostIds } from "./save.service";
+
+// Posts are handed back straight from Mongo in several places. The Cloudinary
+// public ids are internal handles for deleting media, so they are stripped from
+// every response instead of only from the ones somebody remembered.
+export const publicPost = <T extends Record<string, any>>(post: T) => {
+  const { imagePublicId, videoPublicId, __v, ...rest } = post as any;
+  return rest as Omit<T, "imagePublicId" | "videoPublicId" | "__v">;
+};
+
+// Anything that attaches to a post (comment, like, save, its lists) must behave as
+// if an archived post does not exist, for its author as well.
+export const getActivePost = async (postId: string) => {
+  const post = await Post.findOne({ _id: postId, isArchived: false });
+  if (!post) throw new ApiError(404, "Post not found");
+  return post;
+};
 
 export const createPost = async (
   userId: string,
@@ -43,7 +61,7 @@ export const createPost = async (
     }
   }
 
-  return post;
+  return publicPost(post.toObject());
 };
 
 export const getFeedPosts = async (
@@ -91,7 +109,7 @@ export const getFeedPosts = async (
     const pu = post.user as any;
     const tu = post.taggedUsers as any[] | undefined;
     return {
-      ...post,
+      ...publicPost(post),
       user: {
         id: (pu._id || pu.id).toString(),
         username: pu.username,
@@ -151,7 +169,7 @@ export const getUserPosts = async (
     const pu = post.user as any;
     const tu = post.taggedUsers as any[] | undefined;
     return {
-      ...post,
+      ...publicPost(post),
       user: {
         id: (pu._id || pu.id).toString(),
         username: pu.username,
@@ -205,7 +223,7 @@ export const getPostById = async (postId: string, userId: string): Promise<any> 
   const user = post.user as any;
   const tu = post.taggedUsers as any[] | undefined;
   return {
-    ...post,
+    ...publicPost(post),
     user: {
       id: (user._id || user.id).toString(),
       username: user.username,
@@ -233,10 +251,7 @@ export const getOwnedPost = async (postId: string, userId: string) => {
 };
 
 export const likePost = async (userId: string, postId: string) => {
-  const post = await Post.findById(postId).select("_id user");
-  if (!post) {
-    throw new ApiError(404, "Post not found");
-  }
+  const post = await getActivePost(postId);
 
   try {
     await Like.create({ user: userId, post: postId });
@@ -306,7 +321,7 @@ export const updatePost = async (
     select: "username fullName avatar",
   });
 
-  return post;
+  return publicPost(post.toObject());
 };
 
 export const getPostLikes = async (
@@ -314,8 +329,7 @@ export const getPostLikes = async (
   page?: number,
   limit?: number
 ) => {
-  const post = await Post.findById(postId);
-  if (!post) throw new ApiError(404, "Post not found");
+  await getActivePost(postId);
 
   const { page: safePage, limit: safeLimit, skip } = paginateQuery(page, limit);
 
@@ -357,11 +371,15 @@ export const deletePost = async (postId: string, userId: string) => {
     throw new ApiError(404, "Post not found or not authorized");
   }
 
+  // Everything that pointed at the post goes with it, so saved lists and
+  // notifications cannot keep a dangling id (or a phantom pagination total).
   await Promise.all([
     Post.findByIdAndDelete(postId),
     Like.deleteMany({ post: postId }),
     Comment.deleteMany({ post: postId }),
-    User.findByIdAndUpdate(userId, { $inc: { postsCount: -1 } }),
+    SavedPost.deleteMany({ post: postId }),
+    Notification.deleteMany({ post: postId }),
+    User.findOneAndUpdate({ _id: userId, postsCount: { $gt: 0 } }, { $inc: { postsCount: -1 } }),
   ]);
 
   return { message: "Post deleted" };

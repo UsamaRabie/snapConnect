@@ -22,9 +22,17 @@ export const sanitizeUser = (user: any) => {
   return sanitized;
 };
 
+// Query strings arrive as text, so "abc" or an array must not become NaN and reach
+// the database as a skip value.
+const toPositiveInt = (value: unknown, fallback: number): number => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.min(Math.floor(parsed), 1_000_000);
+};
+
 export const paginateQuery = (page?: number, limit?: number) => {
-  const safePage = Math.max(1, page || 1);
-  const safeLimit = Math.min(Math.max(1, limit || 10), 100);
+  const safePage = toPositiveInt(page, 1);
+  const safeLimit = Math.min(toPositiveInt(limit, 10), 100);
   return {
     page: safePage,
     limit: safeLimit,

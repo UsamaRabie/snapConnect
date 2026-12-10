@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { protect, optionalAuth } from "../middleware/auth";
 import { upload, cleanupUploadedFile } from "../middleware/upload";
+import { validate } from "../middleware/validate";
+import { updateProfileSchema } from "../validators/profile.validator";
 import * as userCtrl from "../controllers/user.controller";
 import * as profileCtrl from "../controllers/profile.controller";
 
@@ -11,7 +13,7 @@ router.get("/search/suggestions", protect, userCtrl.getSuggestions);
 router.get("/check-username", protect, profileCtrl.checkUsername);
 router.get("/username/:username", optionalAuth, profileCtrl.getProfileByUsername);
 
-router.put("/profile", protect, profileCtrl.updateProfile);
+router.put("/profile", protect, validate(updateProfileSchema), profileCtrl.updateProfile);
 router.post(
   "/profile/avatar",
   protect,
